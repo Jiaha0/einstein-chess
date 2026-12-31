@@ -22,8 +22,9 @@ const table = (() => {
     try {localStorage.setItem('ec.table.v1',JSON.stringify(prefs))}catch{}
   }
   let ctx,master,buffer,loading;
-  let voices, speech, callId=0;
+  let voices,legend,speech,callId=0;
   const calls=fetch('combos.wav').then(r=>r.arrayBuffer()).catch(()=>null);
+  const highCalls=fetch('legend.wav').then(r=>r.arrayBuffer()).catch(()=>null);
   const sample=fetch('table.wav').then(r=>r.arrayBuffer()).catch(()=>null);
   function unlock(){
     if(!prefs.fx || !window.AudioContext)return;
@@ -34,6 +35,7 @@ const table = (() => {
         master.gain.value=prefs.volume/100;
         master.connect(ctx.destination);
         voices=calls.then(bytes=>bytes && ctx.decodeAudioData(bytes)).catch(()=>null);
+        legend=highCalls.then(bytes=>bytes && ctx.decodeAudioData(bytes)).catch(()=>null);
         loading=sample.then(bytes=>bytes && ctx.decodeAudioData(bytes)).then(b=>buffer=b).catch(()=>null);
       }
       if(ctx.state==='suspended')ctx.resume().catch(()=>{});
@@ -154,47 +156,126 @@ const table = (() => {
     stopCall();
     if(!ctx || !prefs.fx || !prefs.announcer || !prefs.volume || ctx.state!=='running')return;
     const id=callId, now=ctx.currentTime;
-    const audio=await voices;
+    const audio=await (n>=4 ? legend : voices);
     if(!audio || id!==callId || document.hidden || ctx.currentTime-now>1)return;
     const src=ctx.createBufferSource(), gain=ctx.createGain();
     speech=src;
     src.buffer=audio;
-    gain.gain.value=n===2 ? .71 : .78;
+    gain.gain.value=[0,0,.71,.78,.73,.75,.78][n];
     src.connect(gain).connect(master);
     src.onended=()=>{if(speech===src)speech=null};
-    src.start(Math.max(ctx.currentTime,now+.22),(n-2)*1.5,1.5);
+    const length=n>=4 ? 2.2 : 1.5;
+    src.start(Math.max(ctx.currentTime,now+.22),(n>=4?n-4:n-2)*length,length);
   }
-  let badge,expire;
+  const tiers = [
+    null,null,
+    ['double','双',14,1500],
+    ['triple','三',26,1730],
+    ['quadra','四',34,1950],
+    ['penta','五',46,2200],
+    ['hexa','六',60,2600]
+  ];
+  let badge,expire,stopFestival;
   function clearCombo(){
     clearTimeout(expire);
+    stopFestival?.();
+    stopFestival=null;
     badge?.remove();
     badge=null;
   }
+  function insignia(n){
+    const wing=n===4
+      ? '<path d="M4 13 87 34 66 42 109 51 71 74 80 56 29 46 49 38Z"/><path d="M33 56 64 63 54 74Z"/>'
+      : '<path d="M1 1Q41 22 102 24L90 43 29 29Z"/><path d="M19 31 94 48 79 60 41 53Z"/><path d="M40 57 93 65 81 79 60 72Z"/><path d="M65 79 90 83 84 94Z"/>';
+    const symbol=n===6
+      ? '<path d="M-41 -1 -31 33 31 33 41 -1 19 13 0 -13 -19 13Z"/><path d="M-29 37H29L24 43H-24Z"/><path d="M0 3 7 16 0 27 -7 16Z" fill="#ca4619"/><circle cx="-43" cy="-5" r="4"/><circle cx="43" cy="-5" r="4"/><circle cy="-18" r="4"/>'
+      : '<path d="M-39 19-23 22-30 32-12 30 0 40 12 30 30 32 23 22 39 19 25 40 0 53-25 40Z"/><path d="M0 -10 18 13 0 36-18 13Z"/><path d="M0 -2 11 13 0 28-11 13Z" fill="var(--gem)"/><path d="M0 -2 11 13H0Z" fill="white"/>';
+    return '<svg class="regalia" viewBox="0 0 500 150" aria-hidden="true">'+
+      '<defs><linearGradient id="metal" x2="0" y2="1"><stop stop-color="white"/><stop offset=".35" stop-color="var(--edge)"/><stop offset=".6" stop-color="var(--facet)"/><stop offset="1" stop-color="var(--shine)"/></linearGradient></defs>'+
+      '<g class="wing" transform="translate(2 20)">'+wing+'</g><g class="wing" transform="translate(498 20) scale(-1 1)">'+wing+'</g>'+
+      '<g class="crest" transform="translate(250 13)">'+symbol+'</g></svg>';
+  }
+  function fireworks(dialog){
+    const canvas=document.createElement('canvas');
+    canvas.className='celebration-sky';
+    canvas.setAttribute('aria-hidden','true');
+    dialog.append(canvas);
+    const brush=canvas.getContext('2d');
+    if(!brush){canvas.remove();return}
+    let frame;
+    const cancel=()=>{cancelAnimationFrame(frame);canvas.remove()};
+    const w=innerWidth,h=innerHeight,scale=Math.min(devicePixelRatio||1,1.6);
+    canvas.width=w*scale;canvas.height=h*scale;brush.scale(scale,scale);
+    const colors=['#fff5cd','#ffb62f','#fa8654','#ffe782','#90e8ff'];
+    const shots=Array.from({length:8},(_,i)=>{
+      const side=i%2, narrow=w<650;
+      const x=w*(side ? .83 : .17)+(Math.random()-.5)*w*.17;
+      const y=h*(narrow ? (i%4<2 ? .07 : .92) : .16+Math.random()*.64);
+      const radius=Math.min(w,h)*(.10+Math.random()*.14);
+      return {x,y,start:i*.25,stars:Array.from({length:44},(_,j)=>{
+        const a=j*2.4,r=radius*(.45+.65*Math.random());
+        return {x:r*Math.cos(a),y:r*Math.sin(a),color:colors[(i+j%3)%colors.length]};
+      })};
+    });
+    const start=performance.now();
+    function drawSky(now){
+      const time=(now-start)/1000;
+      if(!dialog.open || time>3.1 || !prefs.motion || document.hidden){cancel();return}
+      brush.clearRect(0,0,w,h);
+      const rect=dialog.getBoundingClientRect();
+      brush.save();
+      brush.beginPath();brush.rect(0,0,w,h);brush.rect(rect.x,rect.y,rect.width,rect.height);brush.clip('evenodd');
+      brush.lineCap='round';brush.lineWidth=2;
+      for(const shot of shots){
+        const t=(time-shot.start)/1.24;
+        if(t<0 || t>=1)continue;
+        const r=1-(1-t)**3;
+        brush.globalAlpha=1-t*t;
+        for(const s of shot.stars){
+          const x=shot.x+s.x*r,y=shot.y+s.y*r+t*t*74;
+          brush.strokeStyle=s.color;brush.beginPath();brush.moveTo(x,y);
+          brush.lineTo(x-s.x*.13*(1-t),y-s.y*.13*(1-t)-t*6);brush.stroke();
+        }
+      }
+      brush.restore();
+      frame=requestAnimationFrame(drawSky);
+    }
+    frame=requestAnimationFrame(drawSky);
+    return cancel;
+  }
   function celebrate(n,entry,over){
     clearCombo();
-    const triple=n===3;
-    const name=triple?'TRIPLE KILL':'DOUBLE KILL';
-    const label=(entry.color?'蓝方':'红方')+(triple?'三连吃':'双连吃');
+    const [tier,cn,stars,duration]=tiers[n];
+    const name=tier.toUpperCase()+' KILL';
+    const label=(entry.color?'蓝方':'红方')+cn+(n>=4?'连杀':'连吃');
     const host=over?el('resultDialog'):document.querySelector('.frame');
     badge=document.createElement('div');
-    badge.className='combo '+(triple?'triple ':'double ')+(entry.color?'blue ':'red ')+(entry.move.x1<2?'low':'high');
+    badge.className='combo '+tier+(n>=4?' elite ':' ')+(entry.color?'blue ':'red ')+(entry.move.x1<2?'low':'high');
+    badge.style.setProperty('--duration',duration+'ms');
     badge.setAttribute('role','status');
-    badge.innerHTML='<div class="emblem"><i aria-hidden="true"></i><div class="ribbon"><strong lang="en">'+name+'</strong><span>'+label+'</span></div><i aria-hidden="true"></i></div>';
+    badge.innerHTML='<div class="emblem">'+(n>=4?insignia(n):'<i aria-hidden="true"></i>')+'<div class="ribbon"><strong lang="en">'+name+'</strong><span>'+label+'</span></div>'+(n>=4?'':'<i aria-hidden="true"></i>')+'</div>';
     if(over)host.prepend(badge);
     else host.append(badge);
     if(prefs.motion){
       const emblem=badge.firstElementChild;
-      for(let i=0;i<(triple?26:14);i++){
+      if(n>=4)emblem.insertAdjacentHTML('afterbegin','<div class="aura" aria-hidden="true"></div>');
+      for(let i=0;i<stars;i++){
         const star=emblem.appendChild(document.createElement('b'));
         const angle=i*2.4;
-        star.style.setProperty('--dx',Math.cos(angle)*(triple?46:40)+'cqw');
-        star.style.setProperty('--dy',Math.sin(angle)*(9+Math.random()*10)+'cqw');
-        star.style.animationDelay=(.22+Math.random()*.17)+'s';
+        star.style.setProperty('--dx',Math.cos(angle)*(n===2?40:46)+'cqw');
+        star.style.setProperty('--dy',Math.sin(angle)*(9+Math.random()*(n>=4?17:10))+'cqw');
+        star.style.animationDelay=(.22+Math.random()*.17+(n>=4?Math.floor(i/16)*.32:0))+'s';
       }
     }
-    expire=setTimeout(clearCombo,over?2500:triple?1730:1500);
+    if(!over)expire=setTimeout(clearCombo,duration);
+    if(n>=4){
+      play(1,.65,.8,.14);
+      play(2,1.36,.45,.19);
+      if(n>=5)play(2,.87,.52,.32);
+      if(n===6)play(2,.66,.65,1.52);
+    }
     announce(n);
-    touch(triple?[18,40,16,36,20]:[15,35,15]);
+    touch(Array.from({length:2*n-1},(_,i)=>i%2?36:11+2*n));
   }
   let prev=null;
   function draw(g){
@@ -216,7 +297,7 @@ const table = (() => {
     }
     const active=prev && token===prev.token && (!room || (prev.room && prev.sync && room.ready));
     const diff=active?history.length-prev.log.length:0;
-    const milestone=diff===1 && (g.streak===2 || g.streak===3);
+    const milestone=diff===1 && !!tiers[g.streak];
     if(!active || diff<0 || (prev?.phase==='over' && phase!=='over')){
       clearCombo();stopCall();
     } else if(diff===1 || selected || (room && room.state?.ask!=null))clearCombo();
@@ -236,6 +317,11 @@ const table = (() => {
     prev={token,sync:room?.ready,room:!!room,phase,selected,dice,board:board.map(r=>r.slice()),log:history.slice()};
   }
   const result=el('resultDialog');
-  new MutationObserver(()=>{if(result.open)burst(result.querySelector('.laurel'),'#7ad6be',true)}).observe(result,{attributes:true,attributeFilter:['open']});
+  new MutationObserver(()=>{
+    if(!result.open){if(result.contains(badge))clearCombo();return}
+    if(!prefs.motion)return;
+    if(result.querySelector('.hexa'))stopFestival=fireworks(result);
+    else if(!result.querySelector('.combo'))burst(result.querySelector('.laurel'),'#7ad6be',true);
+  }).observe(result,{attributes:true,attributeFilter:['open']});
   return {draw,tab};
 })();
