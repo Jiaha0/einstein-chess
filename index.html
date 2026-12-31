@@ -11,7 +11,7 @@
   <meta name="description" content="爱因斯坦棋，创建房间，分享链接，和朋友在线对弈。也可以同屏双人或挑战电脑。">
   <link rel="stylesheet" href="online.css">
   <script src="online.js" defer></script>
-  <script src="app.js" defer></script>
+  <script src="app.js?v=2" defer></script>
 </head>
 <body>
   <header class="app-header">
@@ -167,7 +167,8 @@
   <dialog id="rulesDialog" class="dialog rules-dialog">
     <div class="dialog-header"><div><span class="eyebrow">HOW TO PLAY</span><h2>玩法与规则</h2></div><button class="icon-button close-dialog" type="button" aria-label="关闭规则">×</button></div>
     <div class="rules-content">
-      <section><span class="rule-number">联机</span><div><h3>邀请一位好友</h3><p>点击邀请好友，将房间链接发给对方。房主执红先行，好友执蓝。双方请保持页面开启。双人悔棋需对方同意，撤销最后一步后重新掷骰。在线对局结束后双方同意可再来一局。</p></div></section>
+      <section><span class="rule-number">联机</span><div><h3>邀请一位好友</h3><p>点击邀请好友，将房间链接发给对方。房主执红先行，好友执蓝。双方请保持页面开启。在线对局结束后双方同意可再来一局。</p></div></section>
+      <section><span class="rule-number">悔棋</span><div><h3>双人对局保留点数</h3><p>对方同意后撤销最后一步，用原点数重新走棋，不能重掷。如果下一手已经掷骰，该手的点数同样保留。</p></div></section>
       <section><span class="rule-number">01</span><div><h3>掷骰并选子</h3><p>优先移动与骰子编号相同的棋子。若它已被吃，则选择小于点数的最大存活编号，或大于点数的最小存活编号。</p></div></section>
       <section><span class="rule-number">02</span><div><h3>向目标前进</h3><p>红方从左上方出发，可向右、下、右下移动；蓝方从右下方出发，可向左、上、左上移动。每次只能移动一格。</p></div></section>
       <section><span class="rule-number">03</span><div><h3>吃子与胜利</h3><p>落点上的棋子会被吃掉，包括己方棋子。率先到达对角终点，或吃掉对方全部棋子，即获胜。</p></div></section>
@@ -191,7 +192,7 @@
     <h2 id="resultTitle">对局结束</h2>
     <p id="resultDescription"></p>
     <div class="result-summary"><span>总手数</span><strong id="resultMoves">0</strong></div>
-    <button class="button button-quiet" id="resultUndoButton" type="button">悔棋并重新掷骰</button>
+    <button class="button button-quiet" id="resultUndoButton" type="button">悔棋</button>
     <button class="button button-primary" id="playAgainButton" type="button">再来一局</button>
     <button class="button button-quiet" id="changeSideButton" type="button">换边再来</button>
   </dialog>

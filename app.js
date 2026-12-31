@@ -1,15 +1,15 @@
 (() => {
 'use strict';
 const SAVE_KEY = 'einstein.game.v1';
+function after(state, m) {
+  const next = state.map(row => row.slice());
+  next[m.x1][m.y1] = next[m.x0][m.y0];
+  next[m.x0][m.y0] = 0;
+  return next;
+}
 // Same three-ply search, weights and ordering as main.cpp.
 function chooseMove(position, root, roll) {
   const WIN = 100000000;
-  function after(state, m) {
-    const next = state.map(row => row.slice());
-    next[m.x1][m.y1] = next[m.x0][m.y0];
-    next[m.x0][m.y0] = 0;
-    return next;
-  }
   function score(state, color) {
     let count = 0, progress = 0, closest = 5, mobility = 0, wins = 0, safety = 0;
     const edge = color === RED ? 4 : 0;
@@ -135,6 +135,12 @@ let legalMoves = [];
 let history = [];
 let lastMove = null;
 let undoStack = [];
+// In two-player games a roll belongs to its turn, even across multiple undos.
+let futureRolls = [];
+function validRolls(rolls) {
+  return Array.isArray(rolls) && rolls.length <= 96 &&
+    rolls.every(n => Number.isInteger(n) && n >= 1 && n <= 6);
+}
 let busy = false;
 let toastTimer = null;
 let gameToken = 0;
@@ -451,7 +457,7 @@ function handleCell(row, col) {
 function commitMove(move, actor) {
   undoStack.push({
     board: board.map(row => row.slice()),
-    turn,
+    turn, dice,
     history: history.map(entry => ({ ...entry, move: { ...entry.move } })),
     lastMove: lastMove ? { ...lastMove } : null
   });
@@ -470,8 +476,9 @@ function commitMove(move, actor) {
   }
 
   turn = 1 - turn;
-  dice = null;
-  phase = gameMode === 'pvp' || turn === humanColor ? 'roll' : 'bot';
+  dice = gameMode === 'pvp' ? futureRolls.shift() ?? null : null;
+  phase = dice !== null ? 'select' : gameMode === 'pvp' || turn === humanColor ? 'roll' : 'bot';
+  if (dice !== null) legalMoves = generateMoves(board, turn, dice);
   render();
   if (gameMode === 'bot' && turn !== humanColor) scheduleBot();
 }
@@ -508,16 +515,17 @@ function undoMove() {
   turn = snapshot.turn;
   history = snapshot.history;
   lastMove = snapshot.lastMove;
-  dice = null;
-  phase = 'roll';
+  if (gameMode === 'pvp' && phase === 'select') futureRolls.unshift(dice);
+  dice = gameMode === 'pvp' ? snapshot.dice : null;
+  phase = dice === null ? 'roll' : 'select';
   selected = null;
-  legalMoves = [];
+  legalMoves = dice === null ? [] : generateMoves(board, turn, dice);
   busy = false;
   statsRecorded = false;
   recordedWin = false;
   if (elements.resultDialog.open) elements.resultDialog.close();
   render();
-  showToast(`已悔棋，轮到${turn === RED ? '红方' : '蓝方'}重新掷骰`);
+  showToast(gameMode === 'pvp' ? `已悔棋，${side(turn)}按原点数 ${dice} 重新走棋` : '已悔棋，请重新掷骰');
 }
 
 function finishGame(winner) {
@@ -582,6 +590,8 @@ function newGame(color, mode = 'bot') {
   history = [];
   lastMove = null;
   undoStack = [];
+  futureRolls = [];
+  elements.resultUndoButton.textContent = mode === 'pvp' ? '申请悔棋' : '悔棋并重新掷骰';
   busy = false;
   statsRecorded = false;
   recordedWin = false;
@@ -604,6 +614,7 @@ function validSave(data) {
       !['roll', 'select', 'bot'].includes(data.phase) || !Array.isArray(data.history) ||
       !validMove(data.lastMove)) return false;
   const mode = data.mode || 'bot';
+  if (data.futureRolls !== undefined && !validRolls(data.futureRolls)) return false;
 
   const pieces = new Set();
   for (const row of data.board) {
@@ -634,7 +645,7 @@ async function saveGame() {
   const token = gameToken;
   const savedAt = new Date().toISOString();
   const snapshot = {
-    version: 1, savedAt, board, humanColor, mode: gameMode, turn, dice, phase, history, lastMove
+    version: 1, savedAt, board, humanColor, mode: gameMode, turn, dice, phase, history, lastMove, futureRolls
   };
   elements.saveGameButton.disabled = true;
   try {
@@ -664,6 +675,8 @@ async function loadGame() {
     board = data.board.map(row => row.slice());
     humanColor = data.humanColor;
     gameMode = data.mode || 'bot';
+    futureRolls = data.futureRolls ?? [];
+    elements.resultUndoButton.textContent = gameMode === 'pvp' ? '申请悔棋' : '悔棋并重新掷骰';
     turn = data.turn;
     dice = data.dice;
     phase = data.phase;
@@ -724,7 +737,7 @@ function askUndo() {
   if (room) return onlineAction('ask');
   if (gameMode !== 'pvp') return undoMove();
   $('undoTitle').textContent = side(1-turn)+'，同意悔棋吗？';
-  $('undoNote').textContent = side(turn)+'申请撤销最后一步。请将设备交给对方确认。';
+  $('undoNote').textContent = undoDetails()+'请将设备交给对方确认。';
   promptUndo.showModal();
 }
 function answerUndo(accept) {
@@ -737,8 +750,13 @@ $('denyUndo').onclick = () => answerUndo(false);
 promptUndo.addEventListener('cancel',e=>{
   if (room) { e.preventDefault(); answerUndo(false); }
 });
-const blank = (v=0) => ({v, moves:[], roll:null, ask:null, votes:[false,false]});
+function undoDetails() {
+  const last = history.at(-1);
+  return `同意后撤销最后一步，${side(last.color)}按原点数 ${last.dice} 重新走棋，不能重掷。`;
+}
+const blank = (v=0) => ({v, moves:[], roll:null, futureRolls:[], ask:null, votes:[false,false]});
 function readGame(s) {
+  if (s.futureRolls !== undefined && !validRolls(s.futureRolls)) throw Error();
   if (!Array.isArray(s.moves) || s.moves.length>96 || !Number.isSafeInteger(s.v) ||
       ![null,0,1].includes(s.ask) || !Array.isArray(s.votes) || s.votes.length!==2) throw Error();
   const field=initialBoard(), log=[];
@@ -768,7 +786,7 @@ function install(s) {
   dice=won ? log.at(-1).dice : s.roll;
   phase=won?'over':dice?'select':'roll';
   legalMoves=phase==='select' && turn===humanColor ? generateMoves(board,turn,dice) : [];
-  if (prev?.ask!=null && s.ask===null) showToast(s.moves.length<prev.moves.length ? '已同意悔棋，撤回一步' : '悔棋未获同意，棋局不变');
+  if (prev?.ask!=null && s.ask===null) showToast(s.moves.length<prev.moves.length ? `已悔棋，${side(turn)}按原点数 ${dice} 重新走棋` : '悔棋未获同意，棋局不变');
   if (s.ask!==null || !won) elements.resultDialog.close();
   if (s.ask===null) promptUndo.close();
   render();
@@ -784,10 +802,13 @@ function advance(who,action) {
   const current=room.state;
   if (!action || action.v!==current.v) return;
   let next=JSON.parse(JSON.stringify(current));
+  next.futureRolls ??= [];
   const kind=action.kind;
   if (next.ask!==null) {
     if (kind==='accept' && next.ask!==who) {
-      next.moves.pop(); next.roll=null; next.votes=[false,false];
+      if (next.roll!==null) next.futureRolls.unshift(next.roll);
+      next.roll=next.moves.pop()[0];
+      next.votes=[false,false];
     } else if (kind!=='decline') return;
     next.ask=null;
   } else if (kind==='ask' && history.length) {
@@ -801,7 +822,7 @@ function advance(who,action) {
     const m=generateMoves(board,turn,dice).find(m=>sameMove(m,action.move));
     if (!m) return;
     next.moves.push([dice,m.x0*5+m.y0,m.x1*5+m.y1]);
-    next.roll=null;
+    next.roll=hasWon(after(board,m),turn) ? null : next.futureRolls.shift() ?? null;
   } else return;
   next.v++;
   install(next);
@@ -888,7 +909,7 @@ function renderRoom() {
   if (ask) {
     const own=s.ask===humanColor;
     $('undoTitle').textContent=own?'等待好友确认':'好友申请悔棋';
-    $('undoNote').textContent=!r.ready?'等待双方重新连接。':'同意后撤销最后一步，由'+side(history.at(-1).color)+'重新掷骰。';
+    $('undoNote').textContent=!r.ready?'等待双方重新连接。':undoDetails();
     $('allowUndo').hidden=own;
     $('allowUndo').disabled=$('denyUndo').disabled=!can;
     $('denyUndo').textContent=own?'取消申请':'拒绝';
