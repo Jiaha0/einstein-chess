@@ -145,6 +145,7 @@ function validRolls(rolls) {
 let busy = false;
 let toastTimer = null;
 let gameToken = 0;
+let viewId = 0;
 let statsRecorded = false;
 let recordedWin = false;
 let career = loadCareer();
@@ -270,11 +271,20 @@ function renderBoard() {
       if (phase === 'select' && isDestination(row, col)) classes.push('destination');
       if (lastMove && lastMove.x0 === row && lastMove.y0 === col) classes.push('last-from');
       if (lastMove && lastMove.x1 === row && lastMove.y1 === col) classes.push('last-to');
+      if (classes.includes('destination') && piece) classes.push(colorOf(piece)===turn?'own':'takes');
+      if (classes.includes('target')) {
+        cell.innerHTML = '<svg aria-hidden="true" class="i-flag" viewBox="0 0 24 24"><use href="#i-flag"/></svg>';
+        const home = row === 0 ? RED : BLUE;
+        const sign = home === RED ? 1 : -1;
+        if (phase === 'over' || [[sign,0],[0,sign],[sign,sign]].some(([x,y])=>colorOf(board[row+x][col+y])===1-home))
+          classes.push('threat');
+      }
       cell.className = classes.join(' ');
       cell.type = 'button';
       cell.dataset.row = row;
       cell.dataset.col = col;
       cell.setAttribute('role', 'gridcell');
+      cell.title = '('+row+','+col+')'+ (classes.includes('own')?' 会吃掉己方棋子':classes.includes('takes')?' 可吃对方棋子':'');
       const pieceName = piece ? `${colorOf(piece) === RED ? '红' : '蓝'}方${Math.abs(piece)}号棋子` : '空位';
       cell.setAttribute('aria-label', `${row}行${col}列，${pieceName}${isDestination(row, col) ? '，可落子' : ''}`);
       cell.setAttribute('aria-selected', selected && selected[0] === row && selected[1] === col ? 'true' : 'false');
@@ -287,21 +297,6 @@ function renderBoard() {
       elements.board.appendChild(cell);
     }
   }
-}
-
-function renderDice() {
-  elements.dice.replaceChildren();
-  const patterns = {
-    1: [4], 2: [0, 8], 3: [0, 4, 8],
-    4: [0, 2, 6, 8], 5: [0, 2, 4, 6, 8],
-    6: [0, 2, 3, 5, 6, 8]
-  };
-  for (let index = 0; index < 9; index++) {
-    const pip = document.createElement('span');
-    pip.className = `pip${dice && patterns[dice].includes(index) ? ' visible' : ''}`;
-    elements.dice.appendChild(pip);
-  }
-  elements.dice.setAttribute('aria-label', dice ? `骰子点数为${dice}` : '尚未掷骰');
 }
 
 function statsFor(color) {
@@ -327,6 +322,7 @@ function renderStats() {
 
 function renderHistory() {
   elements.historyEmpty.hidden = history.length > 0;
+  const offset = elements.historyList.scrollTop;
   elements.historyList.replaceChildren();
   history.forEach((entry, index) => {
     const item = document.createElement('li');
@@ -337,7 +333,7 @@ function renderHistory() {
     const move = document.createElement('div');
     move.className = 'history-move';
     const title = document.createElement('strong');
-    title.textContent = `${entry.color === RED ? '红方' : '蓝方'} · ${entry.actor}`;
+    title.textContent = `${entry.color === RED ? '红方' : '蓝方'} · ${entry.actor==='Bot'?'电脑':entry.actor}`;
     const coords = document.createElement('span');
     coords.textContent = `(${entry.move.x0},${entry.move.y0}) → (${entry.move.x1},${entry.move.y1})${entry.captured ? ' · 吃子' : ''}`;
     move.append(title, coords);
@@ -348,11 +344,12 @@ function renderHistory() {
     elements.historyList.appendChild(item);
     if (index === history.length - 1) item.dataset.latest = 'true';
   });
+  elements.historyList.scrollTop=offset;
 }
 
 function render() {
   renderBoard();
-  renderDice();
+
   renderStats();
   renderHistory();
   renderCareer();
@@ -378,24 +375,24 @@ function render() {
     elements.rollButton.disabled = true;
     elements.rollButton.textContent = '对局结束';
   } else if (botTurn) {
-    elements.gameStatus.textContent = thinking ? 'Bot 正在计算走法' : '等待 Bot 行动';
-    elements.moveHint.textContent = 'Expectiminimax 正在评估六种骰子结果。';
+    elements.gameStatus.textContent = thinking ? '电脑思考中' : '等待电脑行动';
+    elements.moveHint.textContent = '电脑正在选择落点。';
     elements.rollButton.disabled = true;
-    elements.rollButton.textContent = 'Bot 行动中';
+    elements.rollButton.textContent = '电脑行动中';
   } else if (phase === 'roll') {
     elements.gameStatus.textContent = gameMode === 'pvp' ? `轮到${turn === RED ? '红方' : '蓝方'}行动` : '轮到你行动';
     elements.moveHint.textContent = '掷骰子后，选择一枚高亮棋子。';
     elements.rollButton.disabled = busy;
     elements.rollButton.textContent = '掷骰子';
   } else {
-    elements.gameStatus.textContent = selected ? '请选择绿色落点' : '选择要移动的棋子';
-    elements.moveHint.textContent = selected ? '落点可以有空位、敌子或己子；点击当前棋子可取消选择。' : '只有与骰子规则匹配的棋子可以移动。';
+    elements.gameStatus.textContent = selected ? '请选择落点' : '选择要移动的棋子';
+    elements.moveHint.textContent = '只有与骰子规则匹配的棋子可以移动。';
     elements.rollButton.disabled = true;
     elements.rollButton.textContent = `当前点数 ${dice}`;
   }
 
   if (dice) {
-    const actor = gameMode === 'pvp' ? (turn === RED ? '红方' : '蓝方') : (turn === humanColor ? '你的' : 'Bot 的');
+    const actor = gameMode === 'pvp' ? (turn === RED ? '红方' : '蓝方') : (turn === humanColor ? '你的' : '电脑的');
     elements.diceTitle.textContent = `${actor}点数：${dice}`;
     elements.diceDescription.textContent = phase === 'select' ? '棋盘已标出全部合法走法' : '等待本轮走子完成';
   } else {
@@ -403,11 +400,31 @@ function render() {
     elements.diceDescription.textContent = '点数由系统随机生成';
   }
   if (room) renderRoom();
+  if (selected && (!room || (room.ready && !room.pending))) {
+    const choices=elements.board.querySelector('.destination:not(.takes,.own)') ? ['绿点可落子'] : [];
+    if (elements.board.querySelector('.takes')) choices.push('“吃”可吃对方');
+    if (elements.board.querySelector('.own')) choices.push('叹号表示会吃己方棋子');
+    elements.moveHint.textContent=choices.join('，')+'。';
+  }
   if (phase === 'select' && replayingRoll && !selected &&
       (!room || (room.ready && !room.pending && room.state.ask === null))) {
     const hint = room && turn !== humanColor ? '等待好友走棋' : '请选择高亮棋子';
     elements.moveHint.textContent = `${side(turn)}沿用原点数 ${dice}，${hint}。`;
   }
+  if (!room && gameMode==='bot') elements[humanColor===RED?'blueRole':'redRole'].textContent='电脑';
+  if (phase==='select' && !selected && legalMoves.length && !findPiece(board,turn,dice) && !replayingRoll) {
+    elements.moveHint.textContent=dice+' 号已出局，可移动 '+allowedNumbers(board,turn,dice).join(' 或 ')+' 号棋子。';
+  }
+  if (phase==='roll' && !room) elements.diceTitle.textContent=gameMode==='bot'?'人机对战':'同屏双人';
+  if (room && !dice && phase!=='over') elements.diceTitle.textContent=elements.sideBadge.textContent;
+  if (phase==='select' && (!room || (room.ready && !room.pending && room.state.ask===null && turn===humanColor))) {
+    elements.rollButton.textContent=selected?'选择落点':'选择棋子';
+  }
+  if (room) elements.sideBadge.textContent=humanColor===RED?'好友对战 · 红方':'好友对战 · 蓝方';
+  for(const [btn,icon] of [[elements.rollButton,'die'],[elements.undoButton,'undo']]){
+    if(!btn.querySelector('svg')) btn.insertAdjacentHTML('afterbegin','<svg aria-hidden="true" viewBox="0 0 24 24"><use href="#i-'+icon+'"/></svg>');
+  }
+  table.draw({board,history,turn,dice,phase,selected,token:viewId,room,human:humanColor,mode:gameMode,replay:replayingRoll});
 }
 
 function showToast(message) {
@@ -492,7 +509,7 @@ function commitMove(move, actor) {
 
 function undoMove() {
   if (busy) {
-    showToast('请等待 Bot 行动结束后再悔棋');
+    showToast('请等待电脑行动结束后再悔棋');
     return;
   }
   let targetIndex = -1;
@@ -544,7 +561,7 @@ function finishGame(winner) {
   if (gameMode === 'bot') recordCareer(humanWon);
   else statsRecorded = true;
   render();
-  elements.resultTitle.textContent = gameMode === 'pvp' ? `${winner === RED ? '红方' : '蓝方'}获胜` : humanWon ? '你赢了' : 'Bot 获胜';
+  elements.resultTitle.textContent = gameMode === 'pvp' ? `${winner === RED ? '红方' : '蓝方'}获胜` : humanWon ? '你赢了' : '电脑获胜';
   elements.resultDescription.textContent = `${winner === RED ? '红方' : '蓝方'}通过${board[4][4] > 0 || board[0][0] < 0 ? '抵达目标角' : '吃光对方棋子'}赢下本局。`;
   elements.resultMoves.textContent = history.length;
   setTimeout(() => {
@@ -587,7 +604,7 @@ async function scheduleBot() {
 function newGame(color, mode = 'bot') {
   if (room) return;
   gameToken++;
-  humanColor = color;
+  viewId++; humanColor = color;
   gameMode = mode;
   board = initialBoard();
   turn = RED;
@@ -648,7 +665,7 @@ function validSave(data) {
 
 async function saveGame() {
   if (busy || phase === 'over' || phase === 'bot') {
-    showToast(phase === 'over' ? '已结束的对局不需要存档' : '请等待 Bot 行动结束');
+    showToast(phase === 'over' ? '已结束的对局不需要存档' : '请等待电脑行动结束');
     return;
   }
   const token = gameToken;
@@ -681,7 +698,7 @@ async function loadGame() {
     if (!validSave(data)) throw new Error('INVALID_SAVE');
 
     gameToken++;
-    board = data.board.map(row => row.slice());
+    viewId++; board = data.board.map(row => row.slice());
     humanColor = data.humanColor;
     gameMode = data.mode || 'bot';
     futureRolls = data.futureRolls ?? [];
@@ -701,6 +718,7 @@ async function loadGame() {
     if (elements.resultDialog.open) elements.resultDialog.close();
     if (elements.newGameDialog.open) elements.newGameDialog.close();
     elements.saveStatus.textContent = '存档已读取';
+    table.tab('history');
     render();
     showToast('已恢复棋盘、骰子和行棋记录');
     if (gameMode === 'bot' && turn !== humanColor) scheduleBot();
@@ -934,7 +952,7 @@ function renderRoom() {
 }
 async function enter(code,host,saved) {
   replayingRoll=false;
-  gameToken++; busy=false; humanColor=host?RED:BLUE; gameMode='pvp';
+  viewId++; gameToken++; busy=false; humanColor=host?RED:BLUE; gameMode='pvp';
   elements.newGameDialog.close();
   elements.resultDialog.close();
   const r=room={host,code,id:randomId(),peer:saved?.peer,last:0,start:Date.now(),ready:false,pending:null};
@@ -947,7 +965,7 @@ async function enter(code,host,saved) {
   }
   document.body.classList.add('online');
   $('invite').hidden=!host;
-  $('invite').textContent='复制邀请链接';
+  $('invite').textContent='复制链接';
   $('leave').hidden=false;
   $('link').value=location.href;
   if (host) install(saved?.state || blank());
@@ -968,8 +986,8 @@ async function invite() {
   try {
     await navigator.clipboard.writeText(location.href);
     showToast('邀请链接已复制，发给好友即可对战');
-    $('invite').textContent='已复制 · 再次复制';
-    setTimeout(()=>{$('invite').textContent='复制邀请链接';},2500);
+    $('invite').textContent='已复制';
+    setTimeout(()=>{$('invite').textContent='复制链接';},2500);
   } catch {
     $('link').hidden=false;
     $('link').select();
