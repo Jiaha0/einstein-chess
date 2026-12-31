@@ -138,9 +138,9 @@ let undoStack = [];
 // In two-player games a roll belongs to its turn, even across multiple undos.
 let futureRolls = [];
 let replayingRoll = false;
+const validDie = n => Number.isInteger(n) && n >= 1 && n <= 6;
 function validRolls(rolls) {
-  return Array.isArray(rolls) && rolls.length <= 96 &&
-    rolls.every(n => Number.isInteger(n) && n >= 1 && n <= 6);
+  return Array.isArray(rolls) && rolls.length <= 96 && rolls.every(validDie);
 }
 let busy = false;
 let toastTimer = null;
@@ -461,10 +461,39 @@ function rollValue() {
   return value[0] % 6 + 1;
 }
 
+// Only a fresh roll on the active player's own turn can be chosen.
+let rollTaps = null;
+function canRoll() {
+  if (busy || phase !== 'roll') return false;
+  if (room) return room.ready && !room.pending && room.state.ask === null && turn === humanColor;
+  return gameMode === 'pvp' || turn === humanColor;
+}
+
+function tapDie(event) {
+  if (!canRoll()) return;
+  if (rollTaps?.token === gameToken && rollTaps.count === 5) return;
+  const face = event.target.closest(turn === RED ? '#redRack b' : '#blueRack b');
+  if (!face) {
+    rollTaps = null;
+    return;
+  }
+  const value = Number(face.textContent);
+  if (!validDie(value)) return;
+  const now = event.timeStamp;
+  if (rollTaps?.token !== gameToken || rollTaps.value !== value || now - rollTaps.last > 600) {
+    rollTaps = { token: gameToken, value, count: 0 };
+  }
+  rollTaps.last = now;
+  rollTaps.count++;
+}
+
 function rollForHuman() {
-  if (room) return onlineAction(phase === 'over' ? 'again' : 'roll');
-  if (busy || phase !== 'roll' || (gameMode === 'bot' && turn !== humanColor)) return;
-  dice = rollValue();
+  if (room && phase === 'over') return onlineAction('again');
+  if (!canRoll()) return;
+  const chosen = rollTaps?.token === gameToken && rollTaps.count === 5 ? rollTaps.value : undefined;
+  rollTaps = null;
+  if (room) return onlineAction('roll', undefined, chosen);
+  dice = chosen ?? rollValue();
   legalMoves = generateMoves(board, turn, dice);
   selected = null;
   phase = 'select';
@@ -753,6 +782,7 @@ elements.board.addEventListener('click', event => {
   const cell = event.target.closest('.cell');
   if (cell) handleCell(Number(cell.dataset.row), Number(cell.dataset.col));
 });
+document.addEventListener('click', tapDie, true);
 elements.rollButton.addEventListener('click', rollForHuman);
 elements.undoButton.addEventListener('click', askUndo);
 elements.resultUndoButton.addEventListener('click', askUndo);
@@ -807,10 +837,9 @@ function readGame(s) {
   if (!Array.isArray(s.moves) || s.moves.length>96 || !Number.isSafeInteger(s.v) ||
       ![null,0,1].includes(s.ask) || !Array.isArray(s.votes) || s.votes.length!==2) throw Error();
   const field=initialBoard(), log=[];
-  const die = n => Number.isInteger(n) && n>=1 && n<=6;
   let player=RED, won=false;
   for (const [n,from,to] of s.moves) {
-    if (won || !die(n)) throw Error();
+    if (won || !validDie(n)) throw Error();
     const m=generateMoves(field,player,n).find(m=>m.x0*5+m.y0===from && m.x1*5+m.y1===to);
     if (!m) throw Error();
     const piece=field[m.x0][m.y0];
@@ -820,7 +849,7 @@ function readGame(s) {
     won=hasWon(field,player);
     if (!won) player=1-player;
   }
-  if (s.roll!==null && (!die(s.roll)||won)) throw Error();
+  if (s.roll!==null && (!validDie(s.roll)||won)) throw Error();
   return {field,log,player,won};
 }
 function install(s) {
@@ -833,6 +862,7 @@ function install(s) {
   dice=won ? log.at(-1).dice : s.roll;
   replayingRoll=s.replayingRoll===true;
   phase=won?'over':dice?'select':'roll';
+  if (phase!=='roll' || turn!==humanColor) rollTaps=null;
   legalMoves=phase==='select' && turn===humanColor ? generateMoves(board,turn,dice) : [];
   if (prev?.ask!=null && s.ask===null && s.moves.length===prev.moves.length) showToast('悔棋未获同意，棋局不变');
   if (s.ask!==null || !won) elements.resultDialog.close();
@@ -866,7 +896,7 @@ function advance(who,action) {
     next.votes[who]=true;
     if (next.votes.every(Boolean)) next=blank(current.v);
   } else if (turn===who && kind==='roll' && phase==='roll') {
-    next.roll=rollValue();
+    next.roll=validDie(action.chosen) ? action.chosen : rollValue();
     next.replayingRoll=false;
   } else if (turn===who && kind==='move' && phase==='select' && action.move) {
     const m=generateMoves(board,turn,dice).find(m=>sameMove(m,action.move));
@@ -878,9 +908,9 @@ function advance(who,action) {
   next.v++;
   install(next);
 }
-function onlineAction(kind,move) {
+function onlineAction(kind,move,chosen) {
   if (!room?.ready || room.pending) return;
-  const action={kind,move,v:room.state.v};
+  const action={kind,move,chosen,v:room.state.v};
   if (room.host) { advance(RED,action); sendState(); }
   else { room.pending=action; ping(); render(); }
 }

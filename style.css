@@ -46,7 +46,7 @@ nav,.controls,.invite-actions{gap:10px}
 .thinking-indicator{color:var(--gold);font-size:13px}
 .direction{color:var(--soft);opacity:.85}
 .blue .i-arrow{transform:rotate(180deg)}
-.rack{display:flex;gap:6px;margin-left:auto}
+.rack{display:flex;gap:6px;margin-left:auto;touch-action:manipulation;-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}
 .rack b{background:linear-gradient(135deg,var(--mid),var(--deep));color:white;font:600 13px/1 system-ui;border:1px solid #ffffff52;display:grid;place-items:center;border-radius:100%;width:clamp(21px,4.6cqw,28px);aspect-ratio:1;box-shadow:0 2px 0 var(--baseDisc)}
 .rack b.out{opacity:.42;background:none;box-shadow:none;border-style:dashed}
 .rack b.live{outline:2px solid var(--gold);outline-offset:1px}
