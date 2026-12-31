@@ -2,7 +2,7 @@
 const table = (() => {
   const el = id => document.getElementById(id);
   const all = sel => document.querySelectorAll(sel);
-  const prefs = {theme:'felt',fx:true,motion:!matchMedia('(prefers-reduced-motion: reduce)').matches,volume:65,vibe:false};
+  const prefs = {theme:'felt',fx:true,announcer:true,motion:!matchMedia('(prefers-reduced-motion: reduce)').matches,volume:65,vibe:false};
   try { Object.assign(prefs,JSON.parse(localStorage.getItem('ec.table.v1'))); } catch {}
   function update(){
     const root=document.documentElement;
@@ -10,7 +10,7 @@ const table = (() => {
     root.classList.toggle('off',!prefs.motion);
     root.classList.toggle('motion-on',prefs.motion);
     root.classList.toggle('silent',!prefs.fx || !prefs.volume);
-    for(const k of ['motion','fx','vibe'])el(k).checked=prefs[k];
+    for(const k of ['motion','fx','vibe','announcer'])el(k).checked=prefs[k];
     el('volume').value=prefs.volume;
     const label=root.classList.contains('silent')?'开启音效':'关闭音效';
     el('sound').setAttribute('aria-label',label);
@@ -18,9 +18,12 @@ const table = (() => {
     all('[data-skin]').forEach(b=>b.setAttribute('aria-pressed',b.dataset.skin===prefs.theme));
     if(!prefs.motion)document.getAnimations().forEach(a=>{if(a.effect?.getTiming().iterations!==Infinity)a.finish()});
     if(master)master.gain.value=prefs.fx?prefs.volume/100:0;
+    if(!prefs.announcer || !prefs.fx || !prefs.volume)stopCall();
     try {localStorage.setItem('ec.table.v1',JSON.stringify(prefs))}catch{}
   }
   let ctx,master,buffer,loading;
+  let voices, speech, callId=0;
+  const calls=fetch('combos.wav').then(r=>r.arrayBuffer()).catch(()=>null);
   const sample=fetch('table.wav').then(r=>r.arrayBuffer()).catch(()=>null);
   function unlock(){
     if(!prefs.fx || !window.AudioContext)return;
@@ -30,6 +33,7 @@ const table = (() => {
         master=ctx.createGain();
         master.gain.value=prefs.volume/100;
         master.connect(ctx.destination);
+        voices=calls.then(bytes=>bytes && ctx.decodeAudioData(bytes)).catch(()=>null);
         loading=sample.then(bytes=>bytes && ctx.decodeAudioData(bytes)).then(b=>buffer=b).catch(()=>null);
       }
       if(ctx.state==='suspended')ctx.resume().catch(()=>{});
@@ -56,7 +60,7 @@ const table = (() => {
     update();unlock();play(1,1.45,.6);
   };
   el('vibeLabel').hidden=!navigator.vibrate;
-  for(const key of ['motion','fx','vibe'])el(key).onchange=()=>{
+  for(const key of ['motion','fx','vibe','announcer'])el(key).onchange=()=>{
     prefs[key]=el(key).checked;
     update();
     if(key==='fx'){unlock();play(1,1.3,.65)}
@@ -142,6 +146,56 @@ const table = (() => {
     }
     if(back)to.querySelector('.piece')?.animate([{opacity:0,transform:'scale(.6)'},{opacity:1,transform:'none'}],{duration:200,delay:100,fill:'backwards'});
   }
+  function stopCall(){
+    callId++;
+    if(speech){speech.stop();speech=null}
+  }
+  async function announce(n){
+    stopCall();
+    if(!ctx || !prefs.fx || !prefs.announcer || !prefs.volume || ctx.state!=='running')return;
+    const id=callId, now=ctx.currentTime;
+    const audio=await voices;
+    if(!audio || id!==callId || document.hidden || ctx.currentTime-now>1)return;
+    const src=ctx.createBufferSource(), gain=ctx.createGain();
+    speech=src;
+    src.buffer=audio;
+    gain.gain.value=n===2 ? .71 : .78;
+    src.connect(gain).connect(master);
+    src.onended=()=>{if(speech===src)speech=null};
+    src.start(Math.max(ctx.currentTime,now+.22),(n-2)*1.5,1.5);
+  }
+  let badge,expire;
+  function clearCombo(){
+    clearTimeout(expire);
+    badge?.remove();
+    badge=null;
+  }
+  function celebrate(n,entry,over){
+    clearCombo();
+    const triple=n===3;
+    const name=triple?'TRIPLE KILL':'DOUBLE KILL';
+    const label=(entry.color?'蓝方':'红方')+(triple?'三连吃':'双连吃');
+    const host=over?el('resultDialog'):document.querySelector('.frame');
+    badge=document.createElement('div');
+    badge.className='combo '+(triple?'triple ':'double ')+(entry.color?'blue ':'red ')+(entry.move.x1<2?'low':'high');
+    badge.setAttribute('role','status');
+    badge.innerHTML='<div class="emblem"><i aria-hidden="true"></i><div class="ribbon"><strong lang="en">'+name+'</strong><span>'+label+'</span></div><i aria-hidden="true"></i></div>';
+    if(over)host.prepend(badge);
+    else host.append(badge);
+    if(prefs.motion){
+      const emblem=badge.firstElementChild;
+      for(let i=0;i<(triple?26:14);i++){
+        const star=emblem.appendChild(document.createElement('b'));
+        const angle=i*2.4;
+        star.style.setProperty('--dx',Math.cos(angle)*(triple?46:40)+'cqw');
+        star.style.setProperty('--dy',Math.sin(angle)*(9+Math.random()*10)+'cqw');
+        star.style.animationDelay=(.22+Math.random()*.17)+'s';
+      }
+    }
+    expire=setTimeout(clearCombo,over?2500:triple?1730:1500);
+    announce(n);
+    touch(triple?[18,40,16,36,20]:[15,35,15]);
+  }
   let prev=null;
   function draw(g){
     const {board,history,turn,dice,phase,selected,token,room,human,mode,replay}=g;
@@ -162,15 +216,20 @@ const table = (() => {
     }
     const active=prev && token===prev.token && (!room || (prev.room && prev.sync && room.ready));
     const diff=active?history.length-prev.log.length:0;
+    const milestone=diff===1 && (g.streak===2 || g.streak===3);
+    if(!active || diff<0 || (prev?.phase==='over' && phase!=='over')){
+      clearCombo();stopCall();
+    } else if(diff===1 || selected || (room && room.state?.ask!=null))clearCombo();
     const roll=!!(active && diff===0 && !prev.dice && dice && !replay && phase!=='over');
     die(dice,roll);
     if(active && diff===1){
       slide(history.at(-1).move,false,prev.board);
-      if(phase!=='over' && turn===human && (room || mode==='bot'))play(2,1.3,.52,.26);
+      if(milestone)celebrate(g.streak,history.at(-1),phase==='over');
+      else if(phase!=='over' && turn===human && (room || mode==='bot'))play(2,1.3,.52,.26);
     } else if(active && diff<0 && diff>=-2) slide(prev.log[history.length].move,true,prev.board);
     if(selected && !prev?.selected)play(1,1.7,.31);
     if(phase==='over' && diff===1 && prev.phase!=='over'){
-      play(2,1,.95,.31);touch([18,50,18]);
+      if(!milestone){play(2,1,.95,.31);touch([18,50,18])}
       burst(at(history.at(-1).move.x1,history.at(-1).move.y1),'#ffdd81');
     }
     if(diff || !active)latest();

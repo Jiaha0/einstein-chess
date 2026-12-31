@@ -320,7 +320,22 @@ function renderStats() {
   }
 }
 
+// Replay the signed pieces so older saves also distinguish friendly captures.
+function captureRuns(log) {
+  const field = initialBoard();
+  const counts = [0, 0];
+  return log.map(({color, move: m, piece, captured}) => {
+    const victim = field[m.x1][m.y1];
+    const enemy = captured && colorOf(victim) === 1 - color;
+    field[m.x0][m.y0] = 0;
+    field[m.x1][m.y1] = color === RED ? piece : -piece;
+    counts[color] = enemy ? counts[color] + 1 : 0;
+    return counts[color];
+  });
+}
+
 function renderHistory() {
+  const runs = captureRuns(history);
   elements.historyEmpty.hidden = history.length > 0;
   const offset = elements.historyList.scrollTop;
   elements.historyList.replaceChildren();
@@ -335,7 +350,10 @@ function renderHistory() {
     const title = document.createElement('strong');
     title.textContent = `${entry.color === RED ? '红方' : '蓝方'} · ${entry.actor==='Bot'?'电脑':entry.actor}`;
     const coords = document.createElement('span');
-    coords.textContent = `(${entry.move.x0},${entry.move.y0}) → (${entry.move.x1},${entry.move.y1})${entry.captured ? ' · 吃子' : ''}`;
+    const run = runs[index];
+    const note = !entry.captured ? '' : !run ? '吃己子' : run===1 ? '吃子' : run+' 连吃';
+    coords.textContent = `(${entry.move.x0},${entry.move.y0}) → (${entry.move.x1},${entry.move.y1})${note ? ' · '+note : ''}`;
+    if (run>=2) item.dataset.streak=run;
     move.append(title, coords);
     const diceLabel = document.createElement('span');
     diceLabel.className = 'history-dice';
@@ -345,13 +363,14 @@ function renderHistory() {
     if (index === history.length - 1) item.dataset.latest = 'true';
   });
   elements.historyList.scrollTop=offset;
+  return runs.at(-1) || 0;
 }
 
 function render() {
   renderBoard();
 
   renderStats();
-  renderHistory();
+  const streak = renderHistory();
   renderCareer();
   elements.saveGameButton.disabled = busy || phase === 'over' || phase === 'bot';
   const canUndo = !busy && undoStack.some(snapshot => gameMode === 'pvp' || snapshot.turn === humanColor);
@@ -424,7 +443,7 @@ function render() {
   for(const [btn,icon] of [[elements.rollButton,'die'],[elements.undoButton,'undo']]){
     if(!btn.querySelector('svg')) btn.insertAdjacentHTML('afterbegin','<svg aria-hidden="true" viewBox="0 0 24 24"><use href="#i-'+icon+'"/></svg>');
   }
-  table.draw({board,history,turn,dice,phase,selected,token:viewId,room,human:humanColor,mode:gameMode,replay:replayingRoll});
+  table.draw({board,history,turn,dice,phase,selected,token:viewId,room,human:humanColor,mode:gameMode,replay:replayingRoll,streak});
 }
 
 function showToast(message) {
