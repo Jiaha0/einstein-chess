@@ -1,0 +1,50 @@
+[hidden], .online :is(#newGameButton,.save-panel,.career-panel) {display:none!important}
+.invite {grid-column:1/-1;display:flex;align-items:center;justify-content:space-between;gap:14px;flex-wrap:wrap;padding:16px 22px;background:#e7f4f0;border:1px solid #c7e2d9;border-radius:10px}
+.invite-heading,.invite-actions {display:flex;gap:12px;align-items:center}
+.invite-heading svg {width:30px;height:30px;color:var(--accent);flex-shrink:0}
+.invite h2,#undoTitle {margin:0;font-size:17px}
+.invite p,#undoNote {font-size:14px;color:#465f60;line-height:1.5;margin:3px 0 0}
+#link {width:100%;min-width:0;padding:10px;border:1px solid var(--line);border-radius:6px}
+#undoNote {margin:14px 0 24px}
+#confirmUndo .invite-actions {justify-content:flex-end}
+#confirmUndo {max-width:min(400px,92vw)}
+.eyebrow,.brand p {font-size:12px}
+.move-hint,.board-footer p,.dice-copy span,.side-badge,.player-identity div span,.history-move strong,.save-description,.color-choice small,.rules-content p {font-size:14px}
+.history-dice,.history-move span,.stat-caption,.subtle-label,.legend,.app-footer {font-size:12px}
+.board-stage {max-width:min(660px,calc(100vh - 248px));min-width:min(100%,466px);padding-block:8px}
+.player-strip {min-height:38px}
+.board-toolbar {min-height:64px;padding-block:12px}
+.board-toolbar .eyebrow,.dice-panel .eyebrow {display:none}
+@media(max-width:800px){
+  .workspace{gap:10px;padding:10px}
+  .header-inner{min-height:56px;padding:8px 12px;gap:4px}
+  .brand{gap:6px}.brand-mark{width:30px;height:30px}
+  .header-actions{gap:5px}.button{padding-inline:10px;gap:4px}
+  .invite{padding:12px;gap:10px}
+  .invite-heading svg {display:none}
+  .invite-heading{flex:1 1 160px}
+  .invite p{font-size:13px}
+  .invite-actions{gap:6px}
+  .online .invite-actions{flex-wrap:wrap}
+  .board-stage{max-width:490px;min-width:0;padding-block:2px}
+  .board-toolbar {min-height:46px;padding:7px 12px}
+  .board-footer {padding:8px 12px}
+  .player-strip{min-height:30px}
+  .sidebar{gap:10px}
+  .dice-panel{grid-column:1/-1;display:grid;align-items:center;grid-template-columns:minmax(0,1fr) auto auto;gap:8px;padding:12px}
+  .dice-panel .panel-heading,.dice-copy span{display:none}
+  .dice-action{padding:0;gap:8px}
+  .dice{width:42px;height:42px;min-width:42px;padding:6px;gap:2px;box-shadow:none;border-radius:8px}
+  .dice-copy strong{font-size:13px}
+  .undo-button{margin:0}
+  .toast{width:max-content}
+}
+@media(max-width:520px){
+  .online .invite-heading{flex-basis:100%}
+  .online .invite-actions{width:100%}
+  .online .invite-actions button{flex:1;white-space:nowrap}
+  .dice-panel{padding:10px 8px;gap:6px}
+  .dice-panel .button{padding-inline:8px}
+  .dice-copy strong{font-size:12px}
+  .dice-action{gap:5px}
+}

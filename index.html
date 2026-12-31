@@ -1,0 +1,207 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#f5f7f8">
+  <title>爱因斯坦棋 · 好友对战</title>
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='14' fill='%2311685f'/%3E%3Ctext x='32' y='43' text-anchor='middle' font-size='38' fill='white' font-family='Arial'%3EE%3C/text%3E%3C/svg%3E">
+  <link rel="stylesheet" href="style.css">
+  <meta name="referrer" content="no-referrer">
+  <meta name="description" content="爱因斯坦棋，创建房间，分享链接，和朋友在线对弈。也可以同屏双人或挑战电脑。">
+  <link rel="stylesheet" href="online.css">
+  <script src="online.js" defer></script>
+  <script src="app.js" defer></script>
+</head>
+<body>
+  <header class="app-header">
+    <div class="header-inner">
+      <div class="brand">
+        <span class="brand-mark" aria-hidden="true">E</span>
+        <div>
+          <h1>爱因斯坦棋</h1>
+          <p>EINSTEIN CHESS</p>
+        </div>
+      </div>
+      <div class="header-actions">
+        <button class="button button-quiet" id="rulesButton" type="button">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"></circle><path d="M9.8 9a2.3 2.3 0 0 1 4.4 1c0 1.8-2.2 2-2.2 3.6M12 17h.01"></path></svg>
+          玩法
+        </button>
+        <button class="button button-primary" id="newGameButton" type="button">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"></path></svg>
+          新对局
+        </button>
+      </div>
+    </div>
+  </header>
+
+  <main class="workspace">
+    <section class="invite" aria-label="在线双人对战">
+      <div class="invite-heading">
+        <svg aria-hidden="true" viewBox="0 0 24 24"><circle cx="9" cy="8" r="3.5"/><path d="M2 20v-2c0-5 14-5 14 0v2M16 5a3.5 3.5 0 0 1 0 6.5M18 14q4 1 4 4v2"/></svg>
+        <div><h2 id="roomStatus" aria-live="polite">在线双人对战</h2>
+        <p id="roomNote">分享房间链接，和好友在两台设备上对弈。</p></div>
+      </div>
+      <div class="invite-actions">
+        <button class="button button-primary" id="invite">邀请好友</button>
+        <button class="button button-quiet" id="leave" hidden>离开房间</button>
+      </div>
+      <input readonly hidden id="link" aria-label="房间链接" onclick="this.select()">
+    </section>
+    <section class="board-panel" aria-labelledby="gameStatus">
+      <div class="board-toolbar">
+        <div>
+          <div class="eyebrow">CURRENT GAME</div>
+          <div class="status-line">
+            <span class="status-dot" id="statusDot"></span>
+            <h2 id="gameStatus">轮到你行动</h2>
+          </div>
+        </div>
+        <span class="turn-counter" id="turnCounter">第 0 手</span>
+      </div>
+
+      <div class="board-stage">
+        <div class="player-strip player-top" id="bluePlayer">
+          <div class="player-identity">
+            <span class="mini-piece blue">1</span>
+            <div><strong>蓝方</strong><span id="blueRole">Bot</span></div>
+          </div>
+          <span class="thinking-indicator" id="blueThinking">思考中</span>
+        </div>
+
+        <div class="board-with-labels">
+          <div></div>
+          <div class="column-labels" aria-hidden="true"><span>0</span><span>1</span><span>2</span><span>3</span><span>4</span></div>
+          <div class="row-labels" aria-hidden="true"><span>0</span><span>1</span><span>2</span><span>3</span><span>4</span></div>
+          <div class="board" id="board" role="grid" aria-label="爱因斯坦棋棋盘"></div>
+        </div>
+
+        <div class="player-strip" id="redPlayer">
+          <div class="player-identity">
+            <span class="mini-piece red">1</span>
+            <div><strong>红方</strong><span id="redRole">你</span></div>
+          </div>
+          <span class="thinking-indicator" id="redThinking">思考中</span>
+        </div>
+      </div>
+
+      <div class="board-footer">
+        <p id="moveHint">掷骰子后，选择一枚高亮棋子。</p>
+        <div class="legend" aria-label="棋盘图例">
+          <span><i class="legend-dot legal"></i>可移动</span>
+          <span><i class="legend-dot destination"></i>可落点</span>
+        </div>
+      </div>
+    </section>
+
+    <aside class="sidebar" aria-label="对局信息与控制">
+      <section class="panel dice-panel">
+        <div class="panel-heading">
+          <div><span class="eyebrow">DICE</span><h2>骰子与行动</h2></div>
+          <span class="side-badge" id="sideBadge">你执红棋</span>
+        </div>
+        <div class="dice-action">
+          <div class="dice" id="dice" role="img" aria-label="尚未掷骰"></div>
+          <div class="dice-copy"><strong id="diceTitle">等待掷骰</strong><span id="diceDescription">点数由系统随机生成</span></div>
+        </div>
+        <button class="button button-primary roll-button" id="rollButton" type="button">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="4" width="16" height="16" rx="3"></rect><path d="M8 8h.01M16 8h.01M12 12h.01M8 16h.01M16 16h.01"></path></svg>
+          掷骰子
+        </button>
+        <button class="button button-quiet undo-button" id="undoButton" type="button">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 7 4 12l5 5M5 12h8a6 6 0 0 1 6 6"></path></svg>
+          悔棋
+        </button>
+      </section>
+
+      <section class="panel career-panel" aria-labelledby="careerTitle">
+        <div class="panel-heading compact"><h2 id="careerTitle">人机对局统计</h2><span class="subtle-label">仅计人机完成对局</span></div>
+        <div class="career-stats" aria-live="polite">
+          <div><strong id="totalGames">0</strong><span>总场次</span></div>
+          <div><strong id="totalWins">0</strong><span>胜场</span></div>
+          <div><strong id="winRate">—</strong><span>胜率</span></div>
+        </div>
+      </section>
+
+      <section class="panel save-panel" aria-labelledby="saveTitle">
+        <div class="panel-heading compact"><h2 id="saveTitle">对局存档</h2><span class="subtle-label" id="saveStatus">尚未保存</span></div>
+        <p class="save-description">同屏和人机对局可保存在当前浏览器。</p>
+        <div class="save-actions">
+          <button class="button button-quiet" id="saveGameButton" type="button">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 4h12l2 2v14H5zM8 4v6h8V4M8 20v-6h8v6"></path></svg>
+            保存对局
+          </button>
+          <button class="button button-quiet" id="loadGameButton" type="button">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v12M7 10l5 5 5-5M5 20h14"></path></svg>
+            读取存档
+          </button>
+        </div>
+      </section>
+
+      <section class="panel situation-panel" aria-labelledby="situationTitle">
+        <div class="panel-heading compact"><h2 id="situationTitle">棋盘态势</h2><span class="subtle-label">实时</span></div>
+        <div class="piece-stat">
+          <div class="stat-label"><span><i class="color-dot red-bg"></i>红方棋子</span><strong id="redCount">6</strong></div>
+          <div class="progress-track" aria-hidden="true"><span class="progress-fill red-bg" id="redProgress"></span></div>
+          <span class="stat-caption" id="redProgressText">总推进 0 / 24</span>
+        </div>
+        <div class="piece-stat">
+          <div class="stat-label"><span><i class="color-dot blue-bg"></i>蓝方棋子</span><strong id="blueCount">6</strong></div>
+          <div class="progress-track" aria-hidden="true"><span class="progress-fill blue-bg" id="blueProgress"></span></div>
+          <span class="stat-caption" id="blueProgressText">总推进 0 / 24</span>
+        </div>
+      </section>
+
+      <section class="panel history-panel" aria-labelledby="historyTitle">
+        <div class="panel-heading compact"><h2 id="historyTitle">行棋记录</h2><button id="clearViewButton" class="text-button" type="button">回到最新</button></div>
+        <div class="history-empty" id="historyEmpty"><span>尚未行棋</span><p>第一步由红方开始</p></div>
+        <ol class="history-list" id="historyList" aria-live="polite"></ol>
+      </section>
+    </aside>
+  </main>
+
+  <footer class="app-footer">爱因斯坦棋 · 好友对战 / 同屏双人 / 人机练习</footer>
+  <div class="toast" id="toast" role="status" aria-live="polite"></div>
+
+  <dialog id="rulesDialog" class="dialog rules-dialog">
+    <div class="dialog-header"><div><span class="eyebrow">HOW TO PLAY</span><h2>玩法与规则</h2></div><button class="icon-button close-dialog" type="button" aria-label="关闭规则">×</button></div>
+    <div class="rules-content">
+      <section><span class="rule-number">联机</span><div><h3>邀请一位好友</h3><p>点击邀请好友，将房间链接发给对方。房主执红先行，好友执蓝。双方请保持页面开启。双人悔棋需对方同意，撤销最后一步后重新掷骰。在线对局结束后双方同意可再来一局。</p></div></section>
+      <section><span class="rule-number">01</span><div><h3>掷骰并选子</h3><p>优先移动与骰子编号相同的棋子。若它已被吃，则选择小于点数的最大存活编号，或大于点数的最小存活编号。</p></div></section>
+      <section><span class="rule-number">02</span><div><h3>向目标前进</h3><p>红方从左上方出发，可向右、下、右下移动；蓝方从右下方出发，可向左、上、左上移动。每次只能移动一格。</p></div></section>
+      <section><span class="rule-number">03</span><div><h3>吃子与胜利</h3><p>落点上的棋子会被吃掉，包括己方棋子。率先到达对角终点，或吃掉对方全部棋子，即获胜。</p></div></section>
+    </div>
+    <button class="button button-primary dialog-main-action close-dialog" type="button">明白了</button>
+  </dialog>
+
+  <dialog id="newGameDialog" class="dialog new-game-dialog">
+    <div class="dialog-header"><div><span class="eyebrow">NEW GAME</span><h2>选择对局模式</h2></div><button class="icon-button close-dialog" type="button" aria-label="关闭新对局">×</button></div>
+    <p class="dialog-intro">邀请好友，或选择本地对局模式。红方固定先手。</p>
+    <div class="color-options">
+      <button id="createOnline" class="button button-primary" type="button">创建在线房间</button>
+      <button class="color-choice red-choice" type="button" data-color="0"><span class="choice-piece red">1</span><span><strong>执红棋对 Bot</strong><small>你先行，从左上方出发</small></span></button>
+      <button class="color-choice blue-choice" type="button" data-color="1"><span class="choice-piece blue">1</span><span><strong>执蓝棋对 Bot</strong><small>Bot 先行，从右下方出发</small></span></button>
+      <button class="color-choice pvp-choice" type="button" data-mode="pvp"><span class="choice-piece versus">VS</span><span><strong>同屏双人</strong><small>玩家 1 执红、玩家 2 执蓝，同屏轮流操作</small></span></button>
+    </div>
+  </dialog>
+
+  <dialog id="resultDialog" class="dialog result-dialog">
+    <span class="result-label">GAME OVER</span>
+    <h2 id="resultTitle">对局结束</h2>
+    <p id="resultDescription"></p>
+    <div class="result-summary"><span>总手数</span><strong id="resultMoves">0</strong></div>
+    <button class="button button-quiet" id="resultUndoButton" type="button">悔棋并重新掷骰</button>
+    <button class="button button-primary" id="playAgainButton" type="button">再来一局</button>
+    <button class="button button-quiet" id="changeSideButton" type="button">换边再来</button>
+  </dialog>
+  <dialog id="confirmUndo" class="dialog" aria-labelledby="undoTitle">
+    <h2 id="undoTitle">同意悔棋吗？</h2>
+    <p id="undoNote"></p>
+    <div class="invite-actions">
+      <button class="button button-quiet" id="denyUndo">拒绝</button>
+      <button class="button button-primary" id="allowUndo">同意悔棋</button>
+    </div>
+  </dialog>
+</body>
+</html>
